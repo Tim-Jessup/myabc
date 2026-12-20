@@ -72,7 +72,14 @@ const LINES = (() => {
     nearly: 'Nearly! Trace the glowing bit.',
     finished: 'You did it!',
     reward: { hat: 'I got a new hat!', color: 'I can change colour now!', sticker: 'A new sticker for my place!', scene: 'A new place for my yard!' },
-    speedTest: 'This is how fast I talk.'
+    speedTest: 'This is how fast I talk.',
+    // the four parts of a lesson, and the start of a game or a challenge
+    part: { warm: "Let's warm up!", meet: "Let's learn something new!", play: "Let's play!", use: 'Now you try!' },
+    gameStart: { hunt: 'Letter hunt!', writing: 'Writing time!', sounds: 'Sound games!', spelling: "Let's build words!", reading: "Let's read!", sight: 'Tricky words!' },
+    gateStart: 'Challenge time!',
+    // showing how a letter is written, before she traces it
+    watchMe: 'Watch me write it!',
+    yourTurn: 'Your turn! Start at the green dot.'
   };
 
   // Every line the app can say, for making the recordings.
@@ -83,7 +90,8 @@ const LINES = (() => {
     const startWords = Object.values(D.START).flat().map(x => x[0]);
     const pictureWords = D.CVC.concat(D.LONGER).map(x => x[0]);
     add(L.hello); add(Object.values(L.places)); add(Object.values(L.intro));
-    add([L.whichOne, L.readWord, L.nearly, L.finished, L.speedTest, L.lookAgain, L.showMe, L.tidy]);
+    add([L.whichOne, L.readWord, L.nearly, L.finished, L.speedTest, L.lookAgain, L.showMe, L.tidy, L.gateStart, L.watchMe, L.yourTurn]);
+    add(Object.values(L.part)); add(Object.values(L.gameStart));
     add(L.oops); add(Object.values(L.path));
     letters.forEach(T => add([L.copyLetter(T), L.writeLittle(T), L.writeBig(T)]));
     Object.values(D.STICKER_NAMES).forEach(n => add(L.sticker(n)));

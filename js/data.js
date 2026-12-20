@@ -49,7 +49,9 @@ const DATA = (() => {
     ['egg', '🥚'], ['ant', '🐜'], ['bag', '🛍️'], ['gem', '💎'], ['man', '👨'],
     // words made only from the first letters taught, so word stops can start early
     ['tap', '🚰'], ['pan', '🍳'], ['sad', '😢'], ['dad', '👨‍👧'], ['mop', '🧹'], ['pot', '🍯'],
-    ['kid', '🧒'], ['mug', '☕'], ['cup', '🥤'], ['tub', '🛁'], ['hug', '🫂']
+    ['kid', '🧒'], ['mug', '☕'], ['cup', '🥤'], ['tub', '🛁'], ['hug', '🫂'],
+    ['nap', '😴'], ['mad', '😠'], ['red', '🔴'], ['hot', '🔥'], ['run', '🏃'], ['net', '🥅'],
+    ['jet', '✈️'], ['fan', '🪭'], ['mum', '👩‍👦'], ['yum', '😋']
   ];
 
   // A step up: four and five letter words.

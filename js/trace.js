@@ -20,7 +20,9 @@ const TRACE = (() => {
     rivalSlack: 0.4, // writing from memory: how much closer another letter may look before it fails
     onLine: 0.1,    // writing from memory: ink within this share of the letter's size from its centre line is on it
     tidy: 0.72,     // ...and at least this share of her ink must be
-    maxInk: 2.4     // ...and her ink can be at most this many times as long as the letter's line
+    maxInk: 2.4,    // ...and her ink can be at most this many times as long as the letter's line
+    nudgeScale: [1], // ...her letter is tried at these sizes (scaling helps look-alikes as much as the right letter)...
+    nudgeShift: 3   // ...and moved up to this many mask pixels each way, to sit closest to the line
   };
   let CFG = Object.assign({}, DEF);
   function config(c) { CFG = Object.assign({}, DEF, c); }
@@ -170,7 +172,8 @@ const TRACE = (() => {
     const owner = new Int16Array(M * M).fill(-1);
     for (let j = 0; j < M * M; j++) dist.forEach((d, n) => { if (d[j] === nearest[j] && owner[j] < 0) owner[j] = n; });
     const len = segs.reduce((a, sg) => a + sg.px.length, 0); // how long the letter's centre line is
-    return { M, segments: segs.map(sg => sg.pts), owner, dist, nearest, len };
+    // paths: each stroke's centre line in order (used by the automated tests to write letters)
+    return { M, segments: segs.map(sg => sg.pts), paths: segs.map(sg => sg.px.map(i => ({ x: i % M, y: (i / M) | 0 }))), owner, dist, nearest, len };
   }
 
   /* ----- judging ----- */
@@ -200,9 +203,13 @@ const TRACE = (() => {
 
   /* ----- writing without a guide -----
      Her letter can be any size and anywhere on the pad, so it is stretched to the size and
-     place of the real letter before the stroke check above. It also has to look more like
-     the letter she was asked for than like any other letter, so a backwards b (a d), a p
-     or an n doesn't pass for b. */
+     place of the real letter before the stroke check above, then nudged (moved a little) to
+     wherever it sits closest to the letter's centre line: the font's letters have
+     small tails, like the flick at the foot of u and d, that a child doesn't write, and
+     without the nudge a tail makes the letter's box bigger than hers and pulls her letter off
+     the line. It also has to look more like the letter she was asked for than like any other
+     letter (each one fitted and nudged the same way), so a backwards b (a d), a p or an n
+     doesn't pass for b. */
   const glyphs = new Map();
   function glyph(ch, M, draw) {
     const key = ch + '|' + M;
@@ -215,7 +222,14 @@ const TRACE = (() => {
     const sk = thin(binary(px, M), M), skel = [];
     for (let i = 0; i < M * M; i++) if (sk[i]) skel.push({ x: i % M + 0.5, y: ((i / M) | 0) + 0.5 });
     const box = boxOf(skel);
-    const g = { ch, px, tol, shape: analyse(px, M), skel, box };
+    // how far every spot on the pad is from the letter's centre line (for nudging her letter)
+    const dmap = new Float32Array(M * M);
+    for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+      let d = 1e9;
+      for (const q of skel) { const e = (x + 0.5 - q.x) * (x + 0.5 - q.x) + (y + 0.5 - q.y) * (y + 0.5 - q.y); if (e < d) d = e; }
+      dmap[y * M + x] = Math.sqrt(d);
+    }
+    const g = { ch, px, tol, shape: analyse(px, M), skel, box, dmap };
     glyphs.set(key, g);
     return g;
   }
@@ -234,6 +248,22 @@ const TRACE = (() => {
     else { const r = sx / sy; if (r > 2.2) sx = sy * 2.2; else if (r < 1 / 2.2) sy = sx * 2.2; }
     return strokes.map(st => st.map(p => ({ x: to.cx + (p.x - from.cx) * sx, y: to.cy + (p.y - from.cy) * sy })));
   }
+  // stretch onto the letter's box, then try small moves and keep the closest
+  function bestFit(strokes, g) {
+    const { box, dmap } = g, M = Math.round(Math.sqrt(dmap.length));
+    const base = fit(strokes, boxOf(dense(strokes)), box);
+    const pts = sample(dense(base), 100);
+    const far = (x, y) => { const i = Math.floor(x), j = Math.floor(y); return i < 0 || j < 0 || i >= M || j >= M ? 12 : Math.min(dmap[j * M + i], 12); };
+    let best = [1, 0, 0], bestD = Infinity;
+    const sh = CFG.nudgeShift, shifts = sh ? [0, -sh, sh] : [0];
+    for (const s of CFG.nudgeScale) for (const dx of shifts) for (const dy of shifts) {
+      let d = 0;
+      for (const p of pts) d += far(box.cx + (p.x - box.cx) * s + dx, box.cy + (p.y - box.cy) * s + dy);
+      if (d < bestD - 1e-6) { bestD = d; best = [s, dx, dy]; }
+    }
+    const [s, dx, dy] = best;
+    return base.map(st => st.map(p => ({ x: box.cx + (p.x - box.cx) * s + dx, y: box.cy + (p.y - box.cy) * s + dy })));
+  }
   function dense(strokes) { // points about every half pixel along her strokes
     const out = [];
     for (const st of strokes) {
@@ -249,7 +279,7 @@ const TRACE = (() => {
   function sample(pts, n) { if (pts.length <= n) return pts; const out = []; for (let k = 0; k < n; k++) out.push(pts[Math.floor(k * pts.length / n)]); return out; }
   // how far apart her letter and a real letter are: average gap both ways (lower is closer)
   function gap(strokes, g) {
-    const pts = sample(dense(fit(strokes, boxOf(dense(strokes)), g.box)), 160);
+    const pts = sample(dense(bestFit(strokes, g)), 160);
     const sk = sample(g.skel, 160);
     let a = 0, b = 0;
     for (const p of pts) a += Math.min(nearest(p, sk), 12);
@@ -280,7 +310,7 @@ const TRACE = (() => {
     strokes = strokes.filter(st => st.length);
     if (!strokes.length) return { pass: false, progress: 0 };
     const g = glyph(ch, M, draw);
-    const mapped = fit(strokes, boxOf(dense(strokes)), g.box);
+    const mapped = bestFit(strokes, g);
     const c = document.createElement('canvas'); c.width = c.height = M;
     const x = c.getContext('2d', { willReadFrequently: true });
     x.strokeStyle = x.fillStyle = '#000'; x.lineWidth = 2; x.lineCap = x.lineJoin = 'round';
